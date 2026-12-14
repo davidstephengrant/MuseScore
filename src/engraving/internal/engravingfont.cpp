@@ -855,6 +855,12 @@ void EngravingFont::loadEngravingDefaults(const JsonObject& engravingDefaultsObj
         applyEngravingDefault(key, engravingDefaultsObject.value(key).toDouble());
     }
 
+    if (m_family == "Leland") {
+        for (Sid sid : { Sid::dashBarWidth, Sid::dashBarGap }) {
+            m_engravingDefaults[sid] = StyleDef::styleValues[static_cast<size_t>(sid)].defaultValue;
+        }
+    }
+
     bool defaultOversized = (m_family == "Bravura");
     m_engravingDefaults.insert({ Sid::oversizedNoteheads, defaultOversized });
 
