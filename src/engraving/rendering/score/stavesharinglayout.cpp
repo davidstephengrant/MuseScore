@@ -2009,7 +2009,7 @@ void StaveSharingLayout::makeSharedAnnotations(StaveSharingContext& ctx)
             if (sharedItem->isInstrumentChange()) {
                 InstrumentChange* originChange = toInstrumentChange(originItem);
                 InstrumentChange* sharedChange = toInstrumentChange(sharedItem);
-                String text = formatInstrumentChangeLable(originChange, sharedChange, ctx);
+                String text = formatInstrumentChangeLable(originChange, sharedChange, trackMap, ctx);
 
                 sharedChange->setXmlText(text);
             }
@@ -2234,13 +2234,25 @@ String StaveSharingLayout::formatUnisonLabel(Note* unisonNote, const SharedTrack
 }
 
 String StaveSharingLayout::formatInstrumentChangeLable(const InstrumentChange* originChange, const InstrumentChange* sharedChange,
-                                                       const StaveSharingContext& ctx)
+                                                       const SharedTrackMap& trackMap, const StaveSharingContext& ctx)
 {
     // Prefix the number to the string shown
     // TODO make these editable by the user
     const MStyle& style = ctx.style;
 
     if (sharedChange->originItems().empty() || !style.styleB(Sid::staveSharingInstrChangePlayerNum)) {
+        return originChange->xmlText();
+    }
+
+    // No number when the player is alone on the staff
+    const staff_idx_t sharedStaff = track2staff(sharedChange->track());
+    size_t playersOnThisStaff = 0;
+    for (auto [originTrack, sharedTrack] : trackMap) {
+        if (track2staff(sharedTrack) == sharedStaff && track2voice(originTrack) == 0) {
+            ++playersOnThisStaff;
+        }
+    }
+    if (playersOnThisStaff <= 1) {
         return originChange->xmlText();
     }
 

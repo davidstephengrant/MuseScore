@@ -134,7 +134,7 @@ private:
     static bool unisonNoteNeedsLabel(Note* unisonNote, bool& isForNewSystem, StaveSharingContext& ctx);
     static String formatUnisonLabel(Note* unisonNote, const SharedTrackMap& trackMap, bool isForNewSystem, const StaveSharingContext& ctx);
     static String formatInstrumentChangeLable(const InstrumentChange* originChange, const InstrumentChange* sharedChange,
-                                              const StaveSharingContext& ctx);
+                                              const SharedTrackMap& trackMap, const StaveSharingContext& ctx);
 
     static void makeStaveSharingChanges(StaveSharingContext& ctx);
 

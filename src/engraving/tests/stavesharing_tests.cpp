@@ -27,6 +27,8 @@
 #include "engraving/dom/beam.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/instrchange.h"
+#include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/keysig.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
@@ -4606,6 +4608,165 @@ TEST_F(Engraving_StaveSharingTests, testKeySigsAtMidMeasureSharingChange)
     const Segment* keySigSeg = m3->findSegment(SegmentType::KeySig, changeTick);
     ASSERT_TRUE(keySigSeg);
     EXPECT_GT(keySigSeg->width(), 0.0);
+
+    delete score;
+}
+
+static void addInstrumentChange(MasterScore* score, Part* part, const Fraction& tick, const String& templateId, const String& text)
+{
+    Segment* segment = score->tick2segment(tick, true, SegmentType::ChordRest);
+    ASSERT_TRUE(segment);
+    const InstrumentTemplate* instrumentTemplate = searchTemplate(templateId);
+    ASSERT_TRUE(instrumentTemplate);
+    InstrumentChange* change = Factory::createInstrumentChange(segment, Instrument::fromTemplate(instrumentTemplate));
+    change->setTrack(staff2track(part->staff(0)->idx()));
+    change->setXmlText(text);
+
+    score->transactionManager()->transaction(muse::TranslatableString::untranslatable("Add instrument change"), [&](Transaction&) {
+        score->undoAddElement(change);
+    });
+    score->doLayout();
+}
+
+static InstrumentChange* instrumentChangeAt(Score* score, const Part* part, const Fraction& tick)
+{
+    Segment* segment = score->tick2segment(tick, true, SegmentType::ChordRest);
+    if (!segment) {
+        return nullptr;
+    }
+    for (EngravingItem* annotation : segment->annotations()) {
+        if (annotation->isInstrumentChange() && annotation->part() == part) {
+            return toInstrumentChange(annotation);
+        }
+    }
+    return nullptr;
+}
+
+TEST_F(Engraving_StaveSharingTests, testInstrumentChangeOfPlayerAloneOnSharedStaffHasNoNumber)
+{
+    // [GIVEN] Three clarinets in unison with stave sharing enabled
+    MasterScore* score = ScoreRW::readScore(STAVE_SHARING_DIR + u"sharingChangeClarinets.mscx");
+    ASSERT_TRUE(score);
+    toggleStaveSharing(score, true);
+
+    SharedPart* sharedPart = nullptr;
+    std::vector<Part*> originParts;
+    collectSharedAndOriginParts(score, &sharedPart, originParts);
+    ASSERT_TRUE(checkSharedPartExist(sharedPart, originParts));
+    ASSERT_EQ(originParts.size(), 3);
+
+    // [WHEN] Cl. 3 changes to bass clarinet in bar 3, so it is alone on its shared staff
+    const Fraction tick = score->crMeasure(2)->tick();
+    ASSERT_NO_FATAL_FAILURE(addInstrumentChange(score, originParts.at(2), tick, u"bass-clarinet", u"To Bass Clarinet"));
+
+    // [THEN] The shared instrument change has no player number
+    const InstrumentChange* sharedChange = instrumentChangeAt(score, sharedPart, tick);
+    ASSERT_TRUE(sharedChange);
+    EXPECT_EQ(sharedChange->xmlText(), u"To Bass Clarinet");
+    EXPECT_TRUE(score->sanityCheck());
+
+    delete score;
+}
+
+TEST_F(Engraving_StaveSharingTests, testInstrumentChangeOfPlayersSharingStaffHasNumbers)
+{
+    // [GIVEN] Three clarinets in unison with stave sharing enabled
+    MasterScore* score = ScoreRW::readScore(STAVE_SHARING_DIR + u"sharingChangeClarinets.mscx");
+    ASSERT_TRUE(score);
+    toggleStaveSharing(score, true);
+
+    SharedPart* sharedPart = nullptr;
+    std::vector<Part*> originParts;
+    collectSharedAndOriginParts(score, &sharedPart, originParts);
+    ASSERT_TRUE(checkSharedPartExist(sharedPart, originParts));
+    ASSERT_EQ(originParts.size(), 3);
+
+    // [WHEN] Cl. 2 and 3 change to bass clarinet in bar 3, so they share a staff
+    const Fraction tick = score->crMeasure(2)->tick();
+    ASSERT_NO_FATAL_FAILURE(addInstrumentChange(score, originParts.at(1), tick, u"bass-clarinet", u"To Bass Clarinet"));
+    ASSERT_NO_FATAL_FAILURE(addInstrumentChange(score, originParts.at(2), tick, u"bass-clarinet", u"To Bass Clarinet"));
+
+    // [THEN] The shared instrument change names both players
+    const InstrumentChange* sharedChange = instrumentChangeAt(score, sharedPart, tick);
+    ASSERT_TRUE(sharedChange);
+    EXPECT_EQ(sharedChange->xmlText(), u"2–3 To Bass Clarinet");
+    EXPECT_TRUE(score->sanityCheck());
+
+    delete score;
+}
+
+TEST_F(Engraving_StaveSharingTests, testInstrumentChangeOfOnePlayerOnSharedStaffHasNumber)
+{
+    // [GIVEN] Three clarinets in unison with stave sharing enabled
+    MasterScore* score = ScoreRW::readScore(STAVE_SHARING_DIR + u"sharingChangeClarinets.mscx");
+    ASSERT_TRUE(score);
+    toggleStaveSharing(score, true);
+
+    SharedPart* sharedPart = nullptr;
+    std::vector<Part*> originParts;
+    collectSharedAndOriginParts(score, &sharedPart, originParts);
+    ASSERT_TRUE(checkSharedPartExist(sharedPart, originParts));
+    ASSERT_EQ(originParts.size(), 3);
+
+    // [WHEN] Cl. 3 has an instrument change to clarinet in bar 3, still sharing the staff with Cl. 1 and 2
+    const Fraction tick = score->crMeasure(2)->tick();
+    ASSERT_NO_FATAL_FAILURE(addInstrumentChange(score, originParts.at(2), tick, u"bb-clarinet", u"To Clarinet"));
+
+    // [THEN] The shared instrument change names the player
+    const InstrumentChange* sharedChange = instrumentChangeAt(score, sharedPart, tick);
+    ASSERT_TRUE(sharedChange);
+    EXPECT_EQ(sharedChange->xmlText(), u"3 To Clarinet");
+    EXPECT_TRUE(score->sanityCheck());
+
+    delete score;
+}
+
+TEST_F(Engraving_StaveSharingTests, testInstrumentChangeOfPlayerLeftAloneBySharingChangeHasNoNumber)
+{
+    // [GIVEN] Three clarinets in unison with stave sharing enabled, sharing the first staff at the start of the system
+    MasterScore* score = ScoreRW::readScore(STAVE_SHARING_DIR + u"sharingChangeClarinets.mscx");
+    ASSERT_TRUE(score);
+    toggleStaveSharing(score, true);
+
+    SharedPart* sharedPart = nullptr;
+    std::vector<Part*> originParts;
+    collectSharedAndOriginParts(score, &sharedPart, originParts);
+    ASSERT_TRUE(checkSharedPartExist(sharedPart, originParts));
+    ASSERT_EQ(originParts.size(), 3);
+    ASSERT_GE(sharedPart->nstaves(), 2);
+
+    const track_idx_t origin1 = staff2track(originParts.at(0)->staff(0)->idx());
+    const track_idx_t origin2 = staff2track(originParts.at(1)->staff(0)->idx());
+    const track_idx_t origin3 = staff2track(originParts.at(2)->staff(0)->idx());
+    const staff_idx_t sharedStaff1 = sharedPart->staff(0)->idx();
+    const SharedTrackMap& startTrackMap = sharedPart->staveSharingStateAtTick(score->crMeasure(0)->tick()).sharedTrackMap();
+    ASSERT_EQ(track2staff(startTrackMap.at(origin1)), sharedStaff1) << dump(startTrackMap);
+    ASSERT_EQ(track2staff(startTrackMap.at(origin2)), sharedStaff1) << dump(startTrackMap);
+    ASSERT_EQ(track2staff(startTrackMap.at(origin3)), sharedStaff1) << dump(startTrackMap);
+
+    // [GIVEN] A stave sharing change in bar 2 moves Cl. 1 and 2 to the second staff, leaving Cl. 3 alone on the first
+    Segment* m2Seg = score->crMeasure(1)->first(SegmentType::ChordRest);
+    ASSERT_TRUE(m2Seg);
+    score->transactionManager()->transaction(muse::TranslatableString::untranslatable("Add stave sharing change"), [&](Transaction& tx) {
+        EditStaveSharing::addStaveSharingChange(tx, m2Seg, sharedPart, false);
+    });
+    score->doLayout();
+    setTrackMappingStave(score, m2Seg, sharedPart, origin1, 1);
+    setTrackMappingStave(score, m2Seg, sharedPart, origin2, 1);
+
+    // [WHEN] Cl. 3 changes to bass clarinet in bar 3
+    const Fraction tick = score->crMeasure(2)->tick();
+    ASSERT_NO_FATAL_FAILURE(addInstrumentChange(score, originParts.at(2), tick, u"bass-clarinet", u"To Bass Clarinet"));
+    const SharedTrackMap& trackMap = sharedPart->staveSharingStateAtTick(tick).sharedTrackMap();
+    ASSERT_EQ(track2staff(trackMap.at(origin3)), sharedStaff1) << dump(trackMap);
+    ASSERT_NE(track2staff(trackMap.at(origin1)), sharedStaff1) << dump(trackMap);
+    ASSERT_NE(track2staff(trackMap.at(origin2)), sharedStaff1) << dump(trackMap);
+
+    // [THEN] The shared instrument change has no player number, as Cl. 3 is alone on the staff at the change
+    const InstrumentChange* sharedChange = instrumentChangeAt(score, sharedPart, tick);
+    ASSERT_TRUE(sharedChange);
+    EXPECT_EQ(sharedChange->xmlText(), u"To Bass Clarinet");
+    EXPECT_TRUE(score->sanityCheck());
 
     delete score;
 }
