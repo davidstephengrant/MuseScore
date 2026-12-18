@@ -77,6 +77,7 @@ void EngravingCompat::doPreLayoutCompatIfNeeded(MasterScore* score)
     if (mscVersion < 480) {
         migrateOversizedNoteheads(score);
         removeMeasureRepeatNoBreaks(score);
+        removeNoBreaksBeforeSystemLocks(score);
     }
 
     if (mscVersion < 470) {
@@ -391,6 +392,25 @@ void EngravingCompat::removeMeasureRepeatNoBreaks(MasterScore* masterScore)
             for (EngravingItem* item : m->el()) {
                 if (item->isLayoutBreak() && toLayoutBreak(item)->isNoBreak()) {
                     m->remove(item);
+                    delete item;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void EngravingCompat::removeNoBreaksBeforeSystemLocks(MasterScore* masterScore)
+{
+    // Before 4.8, adding a system lock kept the no-break on the measure before it, which contradicts the lock.
+    for (Score* score : masterScore->scoreList()) {
+        for (MeasureBase* mb = score->first(); mb; mb = mb->next()) {
+            if (!mb->noBreak() || !mb->next() || !mb->next()->isStartOfSystemLock()) {
+                continue;
+            }
+            for (EngravingItem* item : mb->el()) {
+                if (item->isLayoutBreak() && toLayoutBreak(item)->isNoBreak()) {
+                    mb->remove(item);
                     delete item;
                     break;
                 }

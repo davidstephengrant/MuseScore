@@ -49,6 +49,7 @@ private:
     static void migrateNoteParens(MasterScore* masterScore);
     static void migrateOversizedNoteheads(MasterScore* masterScore);
     static void removeMeasureRepeatNoBreaks(MasterScore* masterScore);
+    static void removeNoBreaksBeforeSystemLocks(MasterScore* masterScore);
     static void migrateOffset480(MasterScore* masterScore);
     static void migrateOffsetAfterAutoplace(MasterScore* masterScore);
 

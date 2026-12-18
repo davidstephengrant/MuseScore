@@ -22,7 +22,9 @@
 
 #include <gtest/gtest.h>
 
+#include "engraving/compat/engravingcompat.h"
 #include "engraving/dom/box.h"
+#include "engraving/dom/excerpt.h"
 #include "engraving/dom/measure.h" // IWYU pragma: keep
 #include "engraving/dom/system.h"
 #include "engraving/editing/editsystemlocks.h"
@@ -309,4 +311,65 @@ TEST_F(Engraving_SystemLocksTests, addSystemLockClearsNoBreakBefore)
     EXPECT_TRUE(bar4->noBreak());
 
     delete score;
+}
+
+// system_locks-nobreak-478.mscz, made in 4.7.8, where adding a system lock kept the no-break on the measure before it.
+// Score and Flute part: no-breaks on bars 4 and 10, system lock on bars 5-8
+class Engraving_SystemLocksCompatTests : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        m_score.reset(ScoreRW::readScore(SYSTEM_LOCKS_DATA_DIR + "system_locks-nobreak-478.mscz"));
+        ASSERT_TRUE(m_score);
+        ASSERT_EQ(m_score->excerpts().size(), 1u);
+        m_part = m_score->excerpts().front()->excerptScore();
+        ASSERT_TRUE(m_part);
+    }
+
+    // As on opening
+    void doCompat()
+    {
+        compat::EngravingCompat::doPreLayoutCompatIfNeeded(m_score.get());
+        m_score->setLayoutAll();
+        m_score->doLayout();
+    }
+
+    Measure* measure(int number, const Score* score = nullptr) const
+    {
+        Measure* m = m_score->crMeasure(number - 1);
+        return score ? score->tick2measure(m->tick()) : m;
+    }
+
+    std::unique_ptr<MasterScore> m_score;
+    Score* m_part = nullptr;
+};
+
+TEST_F(Engraving_SystemLocksCompatTests, noBreakBeforeLockRemoved)
+{
+    ASSERT_TRUE(measure(4)->noBreak());
+    ASSERT_TRUE(measure(5)->isStartOfSystemLock());
+
+    doCompat();
+
+    EXPECT_FALSE(measure(4)->noBreak());
+}
+
+TEST_F(Engraving_SystemLocksCompatTests, noBreakAwayFromLockKept)
+{
+    ASSERT_TRUE(measure(10)->noBreak());
+
+    doCompat();
+
+    EXPECT_TRUE(measure(10)->noBreak());
+}
+
+TEST_F(Engraving_SystemLocksCompatTests, noBreakBeforeLockRemovedInPart)
+{
+    ASSERT_TRUE(measure(4, m_part)->noBreak());
+    ASSERT_TRUE(measure(5, m_part)->isStartOfSystemLock());
+
+    doCompat();
+
+    EXPECT_FALSE(measure(4, m_part)->noBreak());
 }
