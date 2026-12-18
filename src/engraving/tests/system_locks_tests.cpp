@@ -38,6 +38,20 @@ static const muse::io::path_t SYSTEM_LOCKS_DATA_DIR("system_locks_data/");
 
 class Engraving_SystemLocksTests : public ::testing::Test
 {
+protected:
+    // No system locks, "Keep measures on the same system" on one bar
+    MasterScore* readUnlockedScoreWithNoBreak(int noBreakBarIdx)
+    {
+        MasterScore* score = ScoreRW::readScore(SYSTEM_LOCKS_DATA_DIR + "system_locks-1.mscx");
+        if (!score) {
+            return nullptr;
+        }
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving system locks tests"), [&](auto& tx) {
+            EditSystemLocks::undoRemoveAllLocks(tx, score);
+            score->crMeasure(noBreakBarIdx)->undoSetBreak(true, LayoutBreakType::NOBREAK);
+        });
+        return score;
+    }
 };
 
 TEST_F(Engraving_SystemLocksTests, readLocksFromFile)
@@ -264,6 +278,35 @@ TEST_F(Engraving_SystemLocksTests, systemLockFrameRange)
     ASSERT_TRUE(lock);
     EXPECT_EQ(lock->startMB(), startBox);
     EXPECT_EQ(lock->endMB(), endBox);
+
+    delete score;
+}
+
+TEST_F(Engraving_SystemLocksTests, addSystemLockClearsNoBreakBefore)
+{
+    //! [GIVEN] An unlocked score with "Keep measures on the same system" on bar 4
+    MasterScore* score = readUnlockedScoreWithNoBreak(3);
+    ASSERT_TRUE(score);
+    Measure* bar4 = score->crMeasure(3);
+    ASSERT_TRUE(bar4);
+    ASSERT_TRUE(bar4->noBreak());
+    Measure* bar5 = score->crMeasure(4);
+    ASSERT_TRUE(bar5);
+    Measure* bar8 = score->crMeasure(7);
+    ASSERT_TRUE(bar8);
+
+    //! [WHEN] Locking bars 5-8 into a system
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving system locks tests"), [&](auto& tx) {
+        EditSystemLocks::undoAddSystemLock(tx, new RangeLock(bar5, bar8));
+    });
+
+    //! [THEN] Bar 4 no longer keeps with bar 5, and undo restores it
+    EXPECT_TRUE(bar5->isStartOfSystemLock());
+    EXPECT_FALSE(bar4->noBreak());
+
+    score->undoRedo(true, nullptr);
+    EXPECT_FALSE(bar5->isStartOfSystemLock());
+    EXPECT_TRUE(bar4->noBreak());
 
     delete score;
 }

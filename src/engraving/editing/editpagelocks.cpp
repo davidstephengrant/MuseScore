@@ -521,9 +521,18 @@ void EditPageLocks::removePageLocksOnAddLayoutBreak(Transaction& tx, Score* scor
 
 void EditPageLocks::removeLayoutBreaksOnAddPageLock(Transaction&, const RangeLock* lock)
 {
+    // The lock starts a new page: the measure before it can't keep with it
+    MeasureBase* prevMB = lock->startMB()->prevMM();
+    if (prevMB) {
+        prevMB->undoSetBreak(false, LayoutBreakType::NOBREAK);
+    }
+
     for (MeasureBase* mb = lock->startMB(); mb && mb->isBeforeOrEqual(lock->endMB()); mb = mb->nextMM()) {
         mb->undoSetBreak(false, LayoutBreakType::PAGE);
     }
+
+    // The lock ends the page: its last measure can't keep with the next one
+    lock->endMB()->undoSetBreak(false, LayoutBreakType::NOBREAK);
 }
 
 void EditPageLocks::removePageLocksOnRemoveMeasures(Transaction& tx, Score* score, const MeasureBase* m1, const MeasureBase* m2)

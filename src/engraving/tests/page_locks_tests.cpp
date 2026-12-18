@@ -58,6 +58,20 @@ protected:
         score->endCmd();
         return score;
     }
+
+    // No page locks, "Keep measures on the same system" on one bar
+    MasterScore* readUnlockedScoreWithNoBreak(int noBreakBarIdx)
+    {
+        MasterScore* score = ScoreRW::readScore(PAGE_LOCKS_DATA_DIR + "page_locks-1.mscx");
+        if (!score) {
+            return nullptr;
+        }
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving page locks tests"), [&](auto& tx) {
+            EditPageLocks::undoRemoveAllLocks(tx, score);
+            score->crMeasure(noBreakBarIdx)->undoSetBreak(true, LayoutBreakType::NOBREAK);
+        });
+        return score;
+    }
 };
 
 TEST_F(Engraving_PageLocksTests, readLocksFromFile)
@@ -393,6 +407,62 @@ TEST_F(Engraving_PageLocksTests, moveSystemStartingWithMMRestToPrevPage)
     ASSERT_TRUE(bar15->system());
     EXPECT_EQ(bar15->system()->page(), score->pages().front());
     EXPECT_TRUE(bar15->isEndOfSystemLock());
+
+    delete score;
+}
+
+TEST_F(Engraving_PageLocksTests, addPageLockClearsNoBreakBefore)
+{
+    //! [GIVEN] An unlocked score with "Keep measures on the same system" on bar 4
+    MasterScore* score = readUnlockedScoreWithNoBreak(3);
+    ASSERT_TRUE(score);
+    Measure* bar4 = score->crMeasure(3);
+    ASSERT_TRUE(bar4);
+    ASSERT_TRUE(bar4->noBreak());
+    Measure* bar5 = score->crMeasure(4);
+    ASSERT_TRUE(bar5);
+    Measure* bar8 = score->crMeasure(7);
+    ASSERT_TRUE(bar8);
+
+    //! [WHEN] Locking bars 5-8 into a page
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving page locks tests"), [&](auto& tx) {
+        EditPageLocks::undoAddPageLock(tx, new RangeLock(bar5, bar8));
+    });
+
+    //! [THEN] Bar 4 no longer keeps with bar 5, and undo restores it
+    EXPECT_TRUE(bar5->isStartOfPageLock());
+    EXPECT_FALSE(bar4->noBreak());
+
+    score->undoRedo(true, nullptr);
+    EXPECT_FALSE(bar5->isStartOfPageLock());
+    EXPECT_TRUE(bar4->noBreak());
+
+    delete score;
+}
+
+TEST_F(Engraving_PageLocksTests, addPageLockClearsNoBreakAtEnd)
+{
+    //! [GIVEN] An unlocked score with "Keep measures on the same system" on bar 8
+    MasterScore* score = readUnlockedScoreWithNoBreak(7);
+    ASSERT_TRUE(score);
+    Measure* bar8 = score->crMeasure(7);
+    ASSERT_TRUE(bar8);
+    ASSERT_TRUE(bar8->noBreak());
+    Measure* bar5 = score->crMeasure(4);
+    ASSERT_TRUE(bar5);
+
+    //! [WHEN] Locking bars 5-8 into a page
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving page locks tests"), [&](auto& tx) {
+        EditPageLocks::undoAddPageLock(tx, new RangeLock(bar5, bar8));
+    });
+
+    //! [THEN] Bar 8 no longer keeps with bar 9, and undo restores it
+    EXPECT_TRUE(bar8->isEndOfPageLock());
+    EXPECT_FALSE(bar8->noBreak());
+
+    score->undoRedo(true, nullptr);
+    EXPECT_FALSE(bar8->isEndOfPageLock());
+    EXPECT_TRUE(bar8->noBreak());
 
     delete score;
 }

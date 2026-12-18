@@ -457,6 +457,13 @@ void EditSystemLocks::updateLayoutBreaksOnAddSystemLock(Transaction& tx, const R
     bool moveSectionBreak = false;
     bool movePageBreak = false;
     MeasureBase* pageLockStartMB = nullptr;
+
+    // The lock starts a new system: the measure before it can't keep with it
+    MeasureBase* prevMB = lock->startMB()->prevMM();
+    if (prevMB) {
+        prevMB->undoSetBreak(false, LayoutBreakType::NOBREAK);
+    }
+
     for (MeasureBase* mb = lock->startMB(); mb && mb->isBeforeOrEqual(lock->endMB()); mb = mb->nextMM()) {
         mb->undoSetBreak(false, LayoutBreakType::LINE);
         if (mb != lock->endMB()) {
