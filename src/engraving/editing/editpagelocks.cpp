@@ -504,7 +504,7 @@ void EditPageLocks::removeLayoutBreaksAndLocks(Transaction& tx, Score* score, Me
 void EditPageLocks::removePageLocksOnAddLayoutBreak(Transaction& tx, Score* score, LayoutBreakType breakType, const MeasureBase* measure)
 {
     IF_ASSERT_FAILED(breakType != LayoutBreakType::NOBREAK) {
-        return; // NOBREAK not allowed on locked measures
+        return; // NOBREAK never removes locks
     }
 
     const RangeLock* lock = score->pageLocks()->lockContaining(measure);

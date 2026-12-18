@@ -1710,7 +1710,7 @@ void Score::cmdToggleLayoutBreak(LayoutBreakType type)
                         break;
                     }
                     mbl.push_back(m);
-                    if (!toMeasureBase(m)->noBreak()) {
+                    if (!toMeasureBase(m)->noBreak() && m->canAddNoBreak()) {
                         allNoBreaks = false;
                     }
                 }
@@ -1756,12 +1756,9 @@ void Score::cmdToggleLayoutBreak(LayoutBreakType type)
         }
     }
 
-    if (type == LayoutBreakType::NOBREAK && !allNoBreaks) {
-        for (MeasureBase* mb : mbl) {
-            if (mb->systemLock()) {
-                return;
-            }
-        }
+    if (type == LayoutBreakType::NOBREAK) {
+        // Leave out the measures that a section break or a lock already breaks after, unless they have a no-break to remove
+        muse::remove_if(mbl, [](const MeasureBase* mb) { return !mb->noBreak() && !mb->canAddNoBreak(); });
     }
 
     // toggle the breaks

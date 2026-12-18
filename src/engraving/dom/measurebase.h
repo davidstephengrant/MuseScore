@@ -183,6 +183,8 @@ public:
     bool isStartOfPageLock() const;
     bool isEndOfPageLock() const;
 
+    bool canAddNoBreak() const;
+
 protected:
     MeasureBase(const ElementType& type, Score* parent);
     MeasureBase(const MeasureBase&);

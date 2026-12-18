@@ -262,7 +262,7 @@ EngravingItem* MeasureBase::drop(Transaction& tx, EditData& data)
             }
             break;
         case LayoutBreakType::NOBREAK:
-            if (mb->noBreak() || mb->isEndOfSystemLock() || mb->isEndOfPageLock()) {
+            if (mb->noBreak() || !canAddNoBreak()) {
                 delete b;
                 b = nullptr;
             } else {
@@ -803,6 +803,16 @@ bool MeasureBase::isEndOfPageLock() const
 {
     const RangeLock* lock = pageLock();
     return lock && lock->endMB() == this;
+}
+
+// Not if a section break or a lock already breaks the system after this measure
+bool MeasureBase::canAddNoBreak() const
+{
+    if (sectionBreak() || isEndOfSystemLock() || isEndOfPageLock()) {
+        return false;
+    }
+    const MeasureBase* next = nextMM();
+    return !next || (!next->isStartOfSystemLock() && !next->isStartOfPageLock());
 }
 
 //---------------------------------------------------------
