@@ -29,6 +29,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/chordrest.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
@@ -37,6 +38,7 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/timesig.h"
 #include "engraving/dom/tuplet.h"
+#include "engraving/editing/editsystemlocks.h"
 #include "engraving/editing/edittimesig.h"
 #include "engraving/editing/transaction/transaction.h"
 
@@ -517,4 +519,30 @@ TEST(Engraving_ApiCursorTests, reopenPickScrape)
     EXPECT_TRUE(spanners.front()->isPickScrape());
     EXPECT_EQ(spanners.front()->tick(), Fraction(1, 8));
     EXPECT_EQ(spanners.front()->ticks(), Fraction(1, 8));
+}
+
+TEST(Engraving_ApiCursorTests, addNoBreakBeforeSystemLockRefused)
+{
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(CURSOR_DATA_DIR + "empty.mscx"));
+    ASSERT_TRUE(score);
+    Measure* bar1 = score->firstMeasure();
+    ASSERT_TRUE(bar1);
+    Measure* bar2 = bar1->nextMeasure();
+    ASSERT_TRUE(bar2);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Lock system"), [&](Transaction& tx) {
+        EditSystemLocks::undoAddSystemLock(tx, new RangeLock(bar2, bar2));
+    });
+
+    // A no-break on bar 1 would contradict the lock starting at bar 2
+    apiv1::Cursor cursor(score.get());
+    rewindTo(cursor, 0);
+    LayoutBreak* noBreak = Factory::createLayoutBreak(score->dummy());
+    noBreak->setLayoutBreakType(LayoutBreakType::NOBREAK);
+    apiv1::EngravingItem wrapped(noBreak);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Add no-break"), [&](Transaction&) {
+        cursor.add(&wrapped);
+    });
+
+    EXPECT_FALSE(wrapped.addedToScore());
+    EXPECT_FALSE(bar1->noBreak());
 }

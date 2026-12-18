@@ -25,8 +25,12 @@
 #include "engraving/api/v1/elements.h"
 
 #include "engraving/dom/factory.h"
+#include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
 #include "engraving/dom/segment.h"
+#include "engraving/editing/editsystemlocks.h"
+#include "engraving/editing/transaction/transaction.h"
 
 #include "engraving/tests/utils/scorerw.h"
 
@@ -78,4 +82,29 @@ TEST(Engraving_ApiScoreElementTests, listItemsAreWrappedByTheirType)
 
     delete item;
     delete score;
+}
+
+//! A no-break on bar 1 would contradict the lock starting at bar 2
+TEST(Engraving_ApiScoreElementTests, measureAddNoBreakBeforeSystemLockRefused)
+{
+    std::unique_ptr<MasterScore> score(ScoreRW::readScore(DATA_DIR + "empty.mscx"));
+    ASSERT_TRUE(score);
+    Measure* bar1 = score->firstMeasure();
+    ASSERT_TRUE(bar1);
+    Measure* bar2 = bar1->nextMeasure();
+    ASSERT_TRUE(bar2);
+    score->transactionManager()->transaction(muse::TranslatableString::untranslatable("Lock system"), [&](Transaction& tx) {
+        EditSystemLocks::undoAddSystemLock(tx, new RangeLock(bar2, bar2));
+    });
+
+    LayoutBreak* noBreak = Factory::createLayoutBreak(score->dummy());
+    noBreak->setLayoutBreakType(LayoutBreakType::NOBREAK);
+    apiv1::EngravingItem wrapped(noBreak);
+    apiv1::Measure measureWrapper(bar1);
+    score->transactionManager()->transaction(muse::TranslatableString::untranslatable("Add no-break"), [&](Transaction&) {
+        measureWrapper.add(&wrapped);
+    });
+
+    EXPECT_FALSE(wrapped.addedToScore());
+    EXPECT_FALSE(bar1->noBreak());
 }

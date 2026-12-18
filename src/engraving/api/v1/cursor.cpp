@@ -34,6 +34,7 @@
 #include "engraving/dom/spanner.h"
 #include "engraving/dom/repeatlist.h"
 #include "engraving/dom/tempotimeline.h"
+#include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/score.h"
@@ -374,6 +375,11 @@ void Cursor::add(EngravingItem* wrapped)
 
     const int m_track = track();
     mu::engraving::Segment* _segment = segment();
+
+    if (s->isLayoutBreak() && toLayoutBreak(s)->isNoBreak() && !_segment->measure()->canAddNoBreak()) {
+        LOGW("Cursor::add: Cannot add a no-break here. A section break or a lock breaks the system after this measure.");
+        return;
+    }
 
     if (s->isSpanner()) {
         if (!prepareCursorSpanner(toSpanner(s), _segment, m_track)) {

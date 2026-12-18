@@ -25,6 +25,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/guitarbend.h"
+#include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/measurenumber.h"
 #include "engraving/dom/mmrestrange.h"
@@ -502,6 +503,10 @@ void MeasureBase::add(apiv1::EngravingItem* wrapped)
         if (wrapped->addedToScore()) {
             LOGW("MeasureBase::add: Cannot add this element. The element is already part of the score.");
             return;              // Don't allow operation.
+        }
+        if (s->isLayoutBreak() && toLayoutBreak(s)->isNoBreak() && !measureBase()->canAddNoBreak()) {
+            LOGW("MeasureBase::add: Cannot add a no-break here. A section break or a lock breaks the system after this measure.");
+            return;
         }
         wrapped->setAddedToScore(true);
 
