@@ -209,6 +209,7 @@ void Autoplace::doAutoplaceElement(const EngravingItem* item, EngravingItem::Lay
     } else {
         shape.translate(item->systemPos() - item->offset() + item->staffOffset());
     }
+    shape.remove_if([](ShapeElement& shapeEl) { return shapeEl.ignoreForLayout(); });
 
     const double yd = distanceToMoveItem(item, staffSkyline, shape, above, minSkylineHorizontalClearance, minDistance);
 

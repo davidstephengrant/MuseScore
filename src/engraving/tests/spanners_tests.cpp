@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/chord.h"
@@ -36,6 +37,7 @@
 #include "engraving/dom/part.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/system.h"
+#include "engraving/dom/textline.h"
 #include "engraving/editing/editexcerpt.h"
 #include "engraving/editing/transaction/transaction.h"
 #include "engraving/editing/transaction/undostack.h"
@@ -678,4 +680,34 @@ TEST_F(Engraving_SpannersTests, linkedHairpinRangeFirstSave)
 TEST_F(Engraving_SpannersTests, linkedHairpinRangeExistingIds)
 {
     linkedHairpinRangeRoundTrip(true);
+}
+
+TEST_F(Engraving_SpannersTests, hiddenLineDoesNotMoveTextLine)
+{
+    // A text line over two bars, above a high note in the second
+    std::unique_ptr<MasterScore> score(compat::ScoreAccess::createMasterScoreWithBaseStyle(nullptr));
+    Part* part = new Part(score.get());
+    score->appendPart(part);
+    score->appendStaff(Factory::createStaff(part));
+    score->appendMeasures(2);
+    TextLine* line = Factory::createTextLine(score->dummy());
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction&) {
+        Segment* segment = score->firstMeasure()->nextMeasure()->first(SegmentType::ChordRest);
+        score->setNoteRest(segment, 0, NoteVal(96), Fraction(1, 1));
+        line->setTrack(0);
+        line->setTick(Fraction(0, 1));
+        line->setTicks(Fraction(2, 1));
+        line->setBeginText(u"rit.");
+        score->undoAddElement(line);
+    });
+    ASSERT_FALSE(line->spannerSegments().empty());
+    const double lineVisibleY = line->frontSegment()->y();
+
+    // Hide its line
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction&) {
+        line->undoChangeProperty(Pid::LINE_VISIBLE, false, PropertyFlags::NOSTYLE);
+    });
+
+    // Only its text now has to clear the high note, so it sits closer to the staff
+    EXPECT_GT(line->frontSegment()->y(), lineVisibleY);
 }
