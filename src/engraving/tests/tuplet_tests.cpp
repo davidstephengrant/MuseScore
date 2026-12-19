@@ -1982,6 +1982,28 @@ TEST_F(Engraving_TupletTests, removeTimeMovesLaterTuplets)
     delete score;
 }
 
+TEST_F(Engraving_TupletTests, removeBarWithTupletInPart)
+{
+    // a quarter triplet on beats 1-2 of the first bar, with a part
+    MasterScore* score = ScoreRW::readScore(TUPLET_DATA_DIR + "empty.mscx");
+    ASSERT_TRUE(score);
+    ASSERT_NO_FATAL_FAILURE(addQuarterTriplet(score, 0));
+    Score* part = TestUtils::createPart(score, 0);
+    ASSERT_TRUE(part);
+    const size_t measures = score->nmeasures();
+
+    // removing the bar in the part, which selects the tuplet too, removes it from both
+    part->select(part->firstMeasure());
+    part->transactionManager()->transaction(TranslatableString::untranslatable("Tuplet tests"), [&](Transaction& tx) {
+        part->cmdTimeDelete(tx);
+    });
+    EXPECT_TRUE(score->sanityCheck());
+    EXPECT_EQ(score->nmeasures(), measures - 1);
+    EXPECT_EQ(part->nmeasures(), measures - 1);
+
+    delete score;
+}
+
 TEST_F(Engraving_TupletTests, removeInsertedTimeMovesNestedTupletsBack)
 {
     // quarter, a quarter triplet starting with an eighth triplet, quarter
