@@ -22,6 +22,9 @@
 
 #include <gtest/gtest.h>
 
+#include "engraving/compat/scoreaccess.h"
+#include "engraving/dom/factory.h"
+#include "engraving/dom/instrumentname.h"
 #include "engraving/dom/lyrics.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
@@ -31,6 +34,8 @@
 #include "engraving/dom/system.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/part.h"
+#include "engraving/editing/transaction/transaction.h"
 
 #include "utils/scorerw.h"
 
@@ -161,4 +166,32 @@ TEST_F(Engraving_LayoutElementsTests, tstLayoutCrossStaffArp)
     EXPECT_FLOAT_EQ(staff1yPre, staff1yPost);
 
     delete score;
+}
+
+TEST_F(Engraving_LayoutElementsTests, instrumentNameFollowsFirstSystemIndentation)
+{
+    // [GIVEN] An instrument whose name is shown, on a first system indented further than the name needs
+    std::unique_ptr<MasterScore> score(compat::ScoreAccess::createMasterScoreWithBaseStyle(nullptr));
+    Part* part = new Part(score.get());
+    score->appendPart(part);
+    score->appendStaff(Factory::createStaff(part));
+    part->setPlainLongName(u"Fl");
+    score->appendMeasures(1);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        score->undoChangeStyleVal(Sid::hideInstrumentNameIfOneInstrument, false);
+        score->undoChangeStyleVal(Sid::firstSystemIndentationValue, Spatium(10.0));
+    });
+    const InstrumentName* name = score->systems().front()->staff(0)->name(InstrumentNameRole::PART);
+    ASSERT_TRUE(name);
+    const double x = name->x();
+
+    // [WHEN] The indentation grows by 10sp
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        score->undoChangeStyleVal(Sid::firstSystemIndentationValue, Spatium(20.0));
+    });
+
+    // [THEN] The name moves with the system
+    name = score->systems().front()->staff(0)->name(InstrumentNameRole::PART);
+    ASSERT_TRUE(name);
+    EXPECT_DOUBLE_EQ(name->x() - x, 10.0 * score->style().spatium());
 }

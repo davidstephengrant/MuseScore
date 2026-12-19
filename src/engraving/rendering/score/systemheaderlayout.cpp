@@ -1622,7 +1622,7 @@ void SystemHeaderLayout::updateSystemHeaderWidth(System* system, LayoutContext& 
     double indent = maxNamesWidth > 0 ? maxNamesWidth + instrumentNameOffset : 0.0;
     if (ctx.state().firstSystem() && ctx.state().firstSystemIndent()) {
         indent = std::max(indent, system->styleP(Sid::firstSystemIndentationValue) * system->mag() - maxBracketsWidth);
-        maxNamesWidth = indent - instrumentNameOffset;
+        system->mutldata()->setTotalNamesWidth(indent - instrumentNameOffset);
     }
 
     if (muse::RealIsNull(indent)) {
