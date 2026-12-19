@@ -2292,7 +2292,8 @@ void SlurTieLayout::adjustX(TieSegment* tieSegment, SlurTiePos& sPos, Grip start
                 dotsOuterEdge = std::max(dotsOuterEdge, dot->x() + dot->width() + n->x());
             }
         }
-        dotsOuterEdge += systemPos.x();
+        // dots are placed relative to the chord, whose position systemPos includes only for grace notes
+        dotsOuterEdge += systemPos.x() + (isGrace ? 0.0 : chord->x());
         resultingX = dotsOuterEdge + padding;
         tieSegment->addAdjustmentOffset(PointF(resultingX - tiePoint.x(), 0.0), startOrEnd);
         tiePoint.setX(resultingX);

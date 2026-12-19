@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include "engraving/compat/scoreaccess.h"
 #include "engraving/dom/hairpin.h"
 #include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/chord.h"
@@ -33,9 +34,11 @@
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/notedot.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/system.h"
+#include "engraving/dom/tie.h"
 #include "engraving/editing/editexcerpt.h"
 #include "engraving/editing/transaction/transaction.h"
 #include "engraving/editing/transaction/undostack.h"
@@ -678,4 +681,42 @@ TEST_F(Engraving_SpannersTests, linkedHairpinRangeFirstSave)
 TEST_F(Engraving_SpannersTests, linkedHairpinRangeExistingIds)
 {
     linkedHairpinRangeRoundTrip(true);
+}
+
+TEST_F(Engraving_SpannersTests, tieAfterDotsFollowsShiftedChord)
+{
+    // A tied dotted half C, moved right by a C quarter in voice 2, with its tie inside and after the dots
+    std::unique_ptr<MasterScore> score(compat::ScoreAccess::createMasterScoreWithBaseStyle(nullptr));
+    Part* part = new Part(score.get());
+    score->appendPart(part);
+    score->appendStaff(Factory::createStaff(part));
+    score->appendMeasures(1);
+    score->style().set(Sid::tiePlacementSingleNote, TiePlacement::INSIDE);
+    score->style().set(Sid::tieDotsPlacement, TieDotsPlacement::AFTER_DOTS);
+    Measure* measure = score->firstMeasure();
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction&) {
+        score->setNoteRest(measure->first(SegmentType::ChordRest), 0, NoteVal(72), Fraction(3, 4));
+        score->setNoteRest(measure->undoGetSegment(SegmentType::ChordRest, Fraction(3, 4)), 0, NoteVal(72), Fraction(1, 4));
+        score->setNoteRest(measure->first(SegmentType::ChordRest), 1, NoteVal(72), Fraction(1, 4));
+    });
+    Chord* startChord = toChord(measure->findChordRest(Fraction(0, 1), 0));
+    Chord* endChord = toChord(measure->findChordRest(Fraction(3, 4), 0));
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving spanners tests"), [&](Transaction&) {
+        Tie* tie = Factory::createTie(startChord->upNote());
+        tie->setStartNote(startChord->upNote());
+        tie->setEndNote(endChord->upNote());
+        tie->setTrack(0);
+        tie->setTick(startChord->tick());
+        tie->setTicks(endChord->tick() - startChord->tick());
+        score->undoAddElement(tie);
+    });
+    ASSERT_GT(startChord->x(), 0.0);
+    const Note* note = startChord->upNote();
+    ASSERT_FALSE(note->dots().empty());
+    ASSERT_TRUE(note->tieFor());
+    const TieSegment* tieSegment = note->tieFor()->frontSegment();
+    ASSERT_TRUE(tieSegment);
+
+    const double tieStartX = tieSegment->system()->pageX() + tieSegment->ups(Grip::START).p.x();
+    EXPECT_GT(tieStartX, note->dots().back()->pageBoundingRect().right());
 }
