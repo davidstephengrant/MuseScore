@@ -466,6 +466,10 @@ void SystemHeaderLayout::computeInstrumentNamesWidth(System* system, LayoutConte
     ldata->setFirstColumnWidth(0.0);
     ldata->setSecondColumnWidth(0.0);
     ldata->setTotalNamesWidth(0.0);
+    // Group brackets keep their room on staves without a name
+    for (const auto& pair : ldata->groupBracketsWidth()) {
+        ldata->setTotalNamesWidth(std::max(ldata->totalNamesWidth(), pair.second));
+    }
 
     std::unordered_set<Part*> partsWithIndividualStaffNames;
     std::unordered_set<Part*> partsWithGroupNames;

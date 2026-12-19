@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include "engraving/compat/scoreaccess.h"
+#include "engraving/dom/bracket.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/instrumentname.h"
 #include "engraving/dom/lyrics.h"
@@ -35,6 +36,7 @@
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/part.h"
+#include "engraving/editing/editstaffbrackets.h"
 #include "engraving/editing/transaction/transaction.h"
 
 #include "utils/scorerw.h"
@@ -49,6 +51,8 @@ class Engraving_LayoutElementsTests : public ::testing::Test
 {
 public:
     void tstLayoutAll(String file);
+    std::unique_ptr<MasterScore> createGroupedScore();
+    const Bracket* groupBracket(const MasterScore* score);
 };
 
 //---------------------------------------------------------
@@ -194,4 +198,48 @@ TEST_F(Engraving_LayoutElementsTests, instrumentNameFollowsFirstSystemIndentatio
     name = score->systems().front()->staff(0)->name(InstrumentNameRole::PART);
     ASSERT_TRUE(name);
     EXPECT_DOUBLE_EQ(name->x() - x, 10.0 * score->style().spatium());
+}
+
+// Two instruments with names, in a group bracket
+std::unique_ptr<MasterScore> Engraving_LayoutElementsTests::createGroupedScore()
+{
+    std::unique_ptr<MasterScore> score(compat::ScoreAccess::createMasterScoreWithBaseStyle(nullptr));
+    for (const char16_t* longName : { u"Fl", u"Ob" }) {
+        Part* part = new Part(score.get());
+        score->appendPart(part);
+        score->appendStaff(Factory::createStaff(part));
+        part->setPlainLongName(longName);
+    }
+    score->appendMeasures(1);
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        EditStaffBrackets::undoAddBracket(score.get(), score->staff(0), 0, BracketType::GROUP, 2);
+    });
+    return score;
+}
+
+const Bracket* Engraving_LayoutElementsTests::groupBracket(const MasterScore* score)
+{
+    for (const Bracket* b : score->systems().front()->brackets()) {
+        if (b->bracketType() == BracketType::GROUP) {
+            return b;
+        }
+    }
+    return nullptr;
+}
+
+TEST_F(Engraving_LayoutElementsTests, groupBracketKeepsItsRoomWithoutNames)
+{
+    // [GIVEN] A group bracket
+    std::unique_ptr<MasterScore> score = createGroupedScore();
+
+    // [WHEN] No instrument names are shown, on a system that isn't indented
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        score->undoChangeStyleVal(Sid::firstSystemInstNameVisibility, int(InstrumentLabelVisibility::HIDE));
+        score->undoChangeStyleVal(Sid::enableIndentationOnFirstSystem, false);
+    });
+
+    // [THEN] The group bracket still ends before the staves start
+    const Bracket* bracket = groupBracket(score.get());
+    ASSERT_TRUE(bracket);
+    EXPECT_LE(bracket->x() + bracket->ldata()->bbox().right(), score->systems().front()->leftMargin());
 }
