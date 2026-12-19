@@ -822,7 +822,10 @@ void SystemHeaderLayout::setInstrumentNamesHorizontalPos(System* system)
     InstrumentNamesAlign align = system->style().styleV(
         ldata->useLongNames() ? Sid::instrumentNamesAlignLong : Sid::instrumentNamesAlignShort).value<InstrumentNamesAlign>();
 
+    std::vector<InstrumentName*> placedNames;
+
     auto placeFirstColumnName = [&](InstrumentName* name) {
+        placedNames.push_back(name);
         const RectF& bbox = name->ldata()->bbox();
         if (align == InstrumentNamesAlign::CENTER_CENTER) {
             double groupBracketsWidth = ldata->groupBracketsWidthAtStaffIdx(name->effectiveStaffIdx());
@@ -856,6 +859,7 @@ void SystemHeaderLayout::setInstrumentNamesHorizontalPos(System* system)
     bool stackVertically = stackLabelsVertically(system);
 
     auto placeSecondColumnName = [&](InstrumentName* name, staff_idx_t staffIdx) {
+        placedNames.push_back(name);
         bool doStackVertically = stackVertically && name->instrumentNameRole() != InstrumentNameRole::SHARED_STAFF;
         const RectF& bbox = name->ldata()->bbox();
         double groupBracketsWidth = ldata->groupBracketsWidthAtStaffIdx(name->effectiveStaffIdx());
@@ -962,6 +966,11 @@ void SystemHeaderLayout::setInstrumentNamesHorizontalPos(System* system)
             placeSecondColumnName(groupName, staffIdx);
         }
     }
+
+    // Moved last, as some names are placed from the position of others
+    for (InstrumentName* name : placedNames) {
+        name->mutldata()->moveX(ldata->namesIndent());
+    }
 }
 
 void SystemHeaderLayout::setGroupBracketsHorizontalPos(System* system)
@@ -980,7 +989,7 @@ void SystemHeaderLayout::setGroupBracketsHorizontalPos(System* system)
     double bracketsDist = style.styleAbsolute(Sid::groupBracketDistanceToGroupBracket);
 
     for (Bracket* b : groupBrackets) {
-        b->mutldata()->setPosX(intoMargin ? 0.0 : -b->mutldata()->bbox().left());
+        b->mutldata()->setPosX(system->ldata()->namesIndent() + (intoMargin ? 0.0 : -b->mutldata()->bbox().left()));
         for (Bracket* bb : groupBrackets) {
             if (bb == b) {
                 break;
@@ -1624,10 +1633,14 @@ void SystemHeaderLayout::updateSystemHeaderWidth(System* system, LayoutContext& 
     SystemHeaderLayout::computeInstrumentNamesWidth(system, ctx);
     double maxNamesWidth = system->ldata()->totalNamesWidth();
     double indent = maxNamesWidth > 0 ? maxNamesWidth + instrumentNameOffset : 0.0;
+    double namesIndent = 0.0;
     if (ctx.state().firstSystem() && ctx.state().firstSystemIndent()) {
-        indent = std::max(indent, system->styleP(Sid::firstSystemIndentationValue) * system->mag() - maxBracketsWidth);
-        system->mutldata()->setTotalNamesWidth(indent - instrumentNameOffset);
+        // The names and group brackets start at the indentation, not at the page margin
+        double widenedIndent = std::max(indent, system->styleP(Sid::firstSystemIndentationValue) * system->mag() - maxBracketsWidth);
+        namesIndent = widenedIndent - indent;
+        indent = widenedIndent;
     }
+    system->mutldata()->setNamesIndent(namesIndent);
 
     if (muse::RealIsNull(indent)) {
         if (ctx.conf().styleB(Sid::alignSystemToMargin)) {

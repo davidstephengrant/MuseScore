@@ -245,6 +245,8 @@ public:
         void setSecondColumnWidth(double v) { m_secondColumnWidth = v; }
         double totalNamesWidth() const { return m_totalNamesWidth; }
         void setTotalNamesWidth(double v) { m_totalNamesWidth = v; }
+        double namesIndent() const { return m_namesIndent; }
+        void setNamesIndent(double v) { m_namesIndent = v; }
 
         const std::unordered_map<staff_idx_t, double>& groupBracketsWidth() const { return m_groupBracketsWidth; }
         void setGroupBracketsWidthAtStaffIdx(staff_idx_t i, double w) { m_groupBracketsWidth[i] = w; }
@@ -266,6 +268,7 @@ public:
         double m_firstColumnWidth = 0.0;
         double m_secondColumnWidth = 0.0;
         double m_totalNamesWidth = 0.0;
+        double m_namesIndent = 0.0;
 
         std::unordered_map<staff_idx_t, double> m_groupBracketsWidth;
 

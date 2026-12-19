@@ -243,3 +243,25 @@ TEST_F(Engraving_LayoutElementsTests, groupBracketKeepsItsRoomWithoutNames)
     ASSERT_TRUE(bracket);
     EXPECT_LE(bracket->x() + bracket->ldata()->bbox().right(), score->systems().front()->leftMargin());
 }
+
+TEST_F(Engraving_LayoutElementsTests, groupBracketFollowsFirstSystemIndentation)
+{
+    // [GIVEN] A group bracket on a first system indented further than the names need
+    std::unique_ptr<MasterScore> score = createGroupedScore();
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        score->undoChangeStyleVal(Sid::firstSystemIndentationValue, Spatium(15.0));
+    });
+    const Bracket* bracket = groupBracket(score.get());
+    ASSERT_TRUE(bracket);
+    const double x = bracket->x();
+
+    // [WHEN] The indentation grows by 10sp
+    score->transactionManager()->transaction(TranslatableString::untranslatable("Layout elements tests"), [&](Transaction&) {
+        score->undoChangeStyleVal(Sid::firstSystemIndentationValue, Spatium(25.0));
+    });
+
+    // [THEN] The group bracket moves with the system, as the names do
+    bracket = groupBracket(score.get());
+    ASSERT_TRUE(bracket);
+    EXPECT_DOUBLE_EQ(bracket->x() - x, 10.0 * score->style().spatium());
+}
