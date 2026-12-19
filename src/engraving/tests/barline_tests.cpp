@@ -28,9 +28,11 @@
 #include "engraving/dom/layoutbreak.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/staff.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/timesig.h"
 
+#include "engraving/editing/editdata.h"
 #include "engraving/editing/editproperty.h"
 #include "engraving/editing/edittimesig.h"
 #include "engraving/editing/transaction/transaction.h"
@@ -49,6 +51,36 @@ static const muse::io::path_t BARLINE_DATA_DIR("barline_data/");
 class Engraving_BarlineTests : public ::testing::Test
 {
 public:
+    // Joins the bar lines of the top three staves
+    static void joinTopThreeStaves(Score* score)
+    {
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving barline tests"), [&](Transaction&) {
+            for (staff_idx_t staffIdx = 0; staffIdx < 3; ++staffIdx) {
+                score->staff(staffIdx)->undoChangeProperty(Pid::STAFF_BARLINE_SPAN, true);
+            }
+        });
+    }
+
+    // Drags the bottom grip of the top staff's first bar line up by `fraction` of the gap to the next staff
+    static void dragTopBarLineGripUp(Score* score, double fraction)
+    {
+        Measure* m = score->firstMeasure();
+        BarLine* bar = toBarLine(m->findSegment(SegmentType::EndBarLine, m->endTick())->element(0));
+        ASSERT_TRUE(bar);
+        const System* system = m->system();
+        const double gap = system->staff(1)->y() - system->staff(0)->y() - score->staff(0)->staffHeight(m->tick());
+
+        EditData ed;
+        ed.curGrip = Grip::START;
+        ed.delta = PointF(0.0, -fraction * gap);
+        score->transactionManager()->transaction(TranslatableString::untranslatable("Engraving barline tests"), [&](Transaction&) {
+            bar->startEdit(ed);
+            bar->startDragGrip(ed);
+            bar->dragGrip(ed);
+            bar->endDragGrip(ed);
+            bar->endEdit(ed);
+        });
+    }
 };
 
 //---------------------------------------------------------
@@ -429,6 +461,34 @@ TEST_F(Engraving_BarlineTests, deleteSkipBarlines)
     score->doLayout();
 
     EXPECT_TRUE(ScoreComp::saveCompareScore(score, "barlinedelete.mscx", BARLINE_DATA_DIR + "barlinedelete-ref.mscx"));
+
+    delete score;
+}
+
+TEST_F(Engraving_BarlineTests, gripReleasedBeforeHalfwayKeepsSpans)
+{
+    MasterScore* score = ScoreRW::readScore(BARLINE_DATA_DIR + "barline03.mscx");
+    ASSERT_TRUE(score);
+    joinTopThreeStaves(score);
+
+    ASSERT_NO_FATAL_FAILURE(dragTopBarLineGripUp(score, 0.25));
+
+    EXPECT_TRUE(score->staff(0)->barLineSpan());
+    EXPECT_TRUE(score->staff(1)->barLineSpan());
+
+    delete score;
+}
+
+TEST_F(Engraving_BarlineTests, gripReleasedPastHalfwayBreaksOnlyItsSpan)
+{
+    MasterScore* score = ScoreRW::readScore(BARLINE_DATA_DIR + "barline03.mscx");
+    ASSERT_TRUE(score);
+    joinTopThreeStaves(score);
+
+    ASSERT_NO_FATAL_FAILURE(dragTopBarLineGripUp(score, 0.75));
+
+    EXPECT_FALSE(score->staff(0)->barLineSpan());
+    EXPECT_TRUE(score->staff(1)->barLineSpan());
 
     delete score;
 }
